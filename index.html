@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Advanced To-Do List</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f4f9;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      transition: background 0.3s, color 0.3s;
+    }
+    body.dark {
+      background: #222;
+      color: #eee;
+    }
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+      width: 400px;
+      transition: background 0.3s, color 0.3s;
+    }
+    body.dark .container {
+      background: #333;
+      color: #eee;
+    }
+    h1 {
+      text-align: center;
+    }
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      margin-bottom: 15px;
+      gap: 5px;
+    }
+    input, select {
+      flex: 1;
+      padding: 6px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      padding: 6px 10px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      background: #4CAF50;
+      color: white;
+    }
+    button:hover {
+      opacity: 0.9;
+    }
+    ul {
+      list-style: none;
+      padding: 0;
+    }
+    li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px;
+      border-bottom: 1px solid #ddd;
+      cursor: grab;
+    }
+    li.done .task-text {
+      text-decoration: line-through;
+      color: gray;
+    }
+    li.overdue .task-text {
+      color: red;
+      font-weight: bold;
+    }
+    .task-details {
+      flex: 1;
+    }
+    .task-meta {
+      font-size: 12px;
+      color: #777;
+    }
+    .btn-group button {
+      margin-left: 4px;
+      background: #888;
+    }
+    .btn-group button.delete {
+      background: #d9534f;
+    }
+    .btn-group button.edit {
+      background: #0275d8;
+    }
+    .filters {
+      margin: 10px 0;
+      display: flex;
+      gap: 5px;
+    }
+    .progress {
+      margin: 10px 0;
+      height: 20px;
+      background: #eee;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: #4CAF50;
+      width: 0%;
+      transition: width 0.3s;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .search {
+      flex: 1;
+      padding: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="top-bar">
+      <h1>📝 To-Do</h1>
+      <button id="themeToggle">🌙</button>
+    </div>
+
+    <form id="taskForm">
+      <input type="text" id="taskInput" placeholder="Enter new task..." required>
+      <input type="date" id="dueDate">
+      <select id="category">
+        <option value="General">General</option>
+        <option value="Work">Work</option>
+        <option value="Personal">Personal</option>
+        <option value="Shopping">Shopping</option>
+      </select>
+      <button type="submit">Add</button>
+    </form>
+
+    <input type="text" id="search" class="search" placeholder="Search tasks...">
+
+    <div class="filters">
+      <button type="button" onclick="filterTasks('all')">All</button>
+      <button type="button" onclick="filterTasks('pending')">Pending</button>
+      <button type="button" onclick="filterTasks('done')">Completed</button>
+    </div>
+
+    <ul id="taskList"></ul>
+
+    <div class="progress"><div id="progressBar" class="progress-bar"></div></div>
+
+    <div style="margin-top:10px; display:flex; gap:5px;">
+      <button id="exportBtn">Export</button>
+      <input type="file" id="importFile" accept="application/json">
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.0/Sortable.min.js"></script>
+  <script>
+    const taskForm = document.getElementById("taskForm");
+    const taskInput = document.getElementById("taskInput");
+    const taskList = document.getElementById("taskList");
+    const dueDateInput = document.getElementById("dueDate");
+    const categoryInput = document.getElementById("category");
+    const progressBar = document.getElementById("progressBar");
+    const searchInput = document.getElementById("search");
+    const themeToggle = document.getElementById("themeToggle");
+
+    let filter = "all";
+
+    // Load tasks + theme on startup
+    window.onload = () => {
+      const savedTasks = JSON.parse(localStorage.getItem("tasks")) || [];
+      savedTasks.forEach(task => addTaskToUI(task.text, task.done, task.due, task.category));
+      updateProgress();
+      if (localStorage.getItem("theme") === "dark") {
+        document.body.classList.add("dark");
+      }
+    };
+
+    // Theme toggle
+    themeToggle.onclick = () => {
+      document.body.classList.toggle("dark");
+      localStorage.setItem("theme", document.body.classList.contains("dark") ? "dark" : "light");
+    };
+
+    // Handle form submit
+    taskForm.addEventListener("submit", e => {
+      e.preventDefault();
+      const taskText = taskInput.value.trim();
+      const dueDate = dueDateInput.value;
+      const category = categoryInput.value;
+      if (taskText !== "") {
+        addTaskToUI(taskText, false, dueDate, category);
+        saveTasks();
+        taskInput.value = "";
+        dueDateInput.value = "";
+      }
+    });
+
+    // Add task to UI
+    function addTaskToUI(text, done, due, category) {
+      const li = document.createElement("li");
+
+      // Task details
+      const details = document.createElement("div");
+      details.className = "task-details";
+
+      const span = document.createElement("span");
+      span.textContent = text;
+      span.className = "task-text";
+      details.appendChild(span);
+
+      const meta = document.createElement("div");
+      meta.className = "task-meta";
+      if (category) meta.textContent = "[" + category + "]";
+      if (due) meta.textContent += " Due: " + due;
+      details.appendChild(meta);
+
+      li.appendChild(details);
+
+      if (done) li.classList.add("done");
+
+      // Overdue check
+      if (due && new Date(due) < new Date() && !done) {
+        li.classList.add("overdue");
+      }
+
+      // Button group
+      const btnGroup = document.createElement("div");
+      btnGroup.className = "btn-group";
+
+      // Complete
+      const completeBtn = document.createElement("button");
+      completeBtn.textContent = "✔";
+      completeBtn.onclick = () => {
+        li.classList.toggle("done");
+        li.classList.remove("overdue");
+        saveTasks();
+        updateProgress();
+      };
+
+      // Edit
+      const editBtn = document.createElement("button");
+      editBtn.textContent = "✏";
+      editBtn.className = "edit";
+      editBtn.onclick = () => {
+        const newText = prompt("Edit task:", span.textContent);
+        if (newText) {
+          span.textContent = newText;
+          saveTasks();
+        }
+      };
+
+      // Delete
+      const deleteBtn = document.createElement("button");
+      deleteBtn.textContent = "🗑";
+      deleteBtn.className = "delete";
+      deleteBtn.onclick = () => {
+        li.remove();
+        saveTasks();
+        updateProgress();
+      };
+
+      btnGroup.appendChild(completeBtn);
+      btnGroup.appendChild(editBtn);
+      btnGroup.appendChild(deleteBtn);
+      li.appendChild(btnGroup);
+
+      taskList.appendChild(li);
+
+      // Enable drag & drop sorting
+      new Sortable(taskList, { animation: 150, onEnd: saveTasks });
+    }
+
+    // Save tasks
+    function saveTasks() {
+      const tasks = [];
+      document.querySelectorAll("#taskList li").forEach(li => {
+        tasks.push({
+          text: li.querySelector(".task-text").textContent,
+          done: li.classList.contains("done"),
+          category: li.querySelector(".task-meta").textContent.split(" ")[0]?.replace("[", "").replace("]", ""),
+          due: li.querySelector(".task-meta").textContent.includes("Due:") ? li.querySelector(".task-meta").textContent.split("Due: ")[1] : ""
+        });
+      });
+      localStorage.setItem("tasks", JSON.stringify(tasks));
+      updateProgress();
+      applyFilters();
+    }
+
+    // Filters
+    function filterTasks(f) {
+      filter = f;
+      applyFilters();
+    }
+    function applyFilters() {
+      const search = searchInput.value.toLowerCase();
+      document.querySelectorAll("#taskList li").forEach(li => {
+        const text = li.querySelector(".task-text").textContent.toLowerCase();
+        const isDone = li.classList.contains("done");
+        let visible = true;
+
+        if (filter === "done" && !isDone) visible = false;
+        if (filter === "pending" && isDone) visible = false;
+        if (!text.includes(search)) visible = false;
+
+        li.style.display = visible ? "flex" : "none";
+      });
+    }
+    searchInput.addEventListener("input", applyFilters);
+
+    // Progress bar
+    function updateProgress() {
+      const tasks = document.querySelectorAll("#taskList li");
+      const done = document.querySelectorAll("#taskList li.done");
+      const percent = tasks.length ? (done.length / tasks.length) * 100 : 0;
+      progressBar.style.width = percent + "%";
+    }
+
+    // Export
+    document.getElementById("exportBtn").onclick = () => {
+      const tasks = localStorage.getItem("tasks");
+      const blob = new Blob([tasks], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "tasks.json";
+      a.click();
+    };
+
+    // Import
+    document.getElementById("importFile").onchange = e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        localStorage.setItem("tasks", reader.result);
+        taskList.innerHTML = "";
+        JSON.parse(reader.result).forEach(task => addTaskToUI(task.text, task.done, task.due, task.category));
+        updateProgress();
+      };
+      reader.readAsText(file);
+    };
+  </script>
+</body>
+</html>
